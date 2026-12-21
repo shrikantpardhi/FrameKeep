@@ -24,7 +24,21 @@ A **100% local, privacy-first, multi-agent AI** tool to organize, cull, search, 
 
 ## Quick Start (`run.py` All-in-One Launcher)
 
-`run.py` manages environment checks, GPU venv auto-switching, Ollama models, scanning, reindexing, exporting, and the Web UI through command-line arguments:
+> **Always use a virtual environment (`.venv`).** Do not install FrameKeep dependencies into your global/system Python. `run.py` automatically switches into `.venv` when it exists (pass `--system-python` only if you intentionally manage another environment).
+
+Create and activate `.venv` (or let `python run.py --setup --gpu` create it for you):
+
+```powershell
+# Create & activate .venv (Windows PowerShell)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# Linux / macOS
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+`run.py` manages environment checks, `.venv` auto-switching, Ollama models, scanning, reindexing, exporting, and the Web UI through command-line arguments:
 
 ```powershell
 # 1. Check Python, GPU, Ollama, and installed AI/CV libraries
@@ -78,6 +92,8 @@ tests/                    # Unit & API tests
 ```
 
 ## Running Tests
+
+Make sure `.venv` is active first (or invoke `.venv\Scripts\python.exe` directly on Windows):
 
 ```powershell
 $env:PYTHONPATH="src"

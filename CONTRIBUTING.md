@@ -4,7 +4,9 @@ Thank you for your interest in contributing to **FrameKeep**! This project is bu
 
 ## Development Setup
 
-1. Clone the repository and create a virtual environment (Python 3.10–3.12 recommended for GPU/AI wheels):
+> **Always use `.venv`.** Keep all dependencies, tests, and tooling isolated inside the project virtual environment—never install packages globally.
+
+1. Clone the repository and create/activate a virtual environment (Python 3.10–3.12 recommended for GPU/AI wheels):
    ```bash
    python -m venv .venv
    # Windows PowerShell:
@@ -12,11 +14,14 @@ Thank you for your interest in contributing to **FrameKeep**! This project is bu
    # Linux/macOS:
    source .venv/bin/activate
    ```
-2. Install core dependencies:
+2. Install dependencies inside `.venv`:
    ```bash
    pip install -r requirements.txt
    ```
-   For optional GPU acceleration on Windows (RTX 50-series / CUDA 12.8), see `setup_gpu.ps1`.
+   For GPU acceleration on NVIDIA RTX 50-series (CUDA 12.8), install PyTorch `cu128` first or run `python run.py --setup --gpu` / `setup_gpu.ps1`. If you want the optional `facenet-pytorch` CUDA fallback, install it with `--no-deps` so it does not downgrade `torch`, `torchvision`, `pillow`, or `numpy`:
+   ```bash
+   pip install --no-deps facenet-pytorch>=2.6.0
+   ```
 
 3. Check your environment and run the development server (auto-reload & `.venv` auto-switching enabled):
    ```bash
