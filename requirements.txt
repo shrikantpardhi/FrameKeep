@@ -31,7 +31,9 @@ torch>=2.2.0
 torchvision>=0.17.0
 transformers>=4.40.0
 insightface>=0.7.3
-onnxruntime-gpu>=1.17.0
+onnxruntime>=1.17.0
+# Optional GPU acceleration for ONNX Runtime (NVIDIA CUDA, Python 3.10–3.12 on Windows/Linux only):
+#   pip install onnxruntime-gpu>=1.17.0
 
 # Optional CUDA Face Fallback (MTCNN + InceptionResnetV1)
 # Note: facenet-pytorch pins older torch<2.3 / pillow<10.3 / numpy<2.0 in metadata,
