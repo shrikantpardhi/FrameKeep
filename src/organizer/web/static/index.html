@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FrameKeep — Local AI Photo & Video Organizer</title>
+  <link rel="stylesheet" href="/static/styles.css?v=33" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">✨</div>
+        <div>
+          <h1>FrameKeep</h1>
+          <p>Local Multi-Agent Organizer</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <h3>1. Scan Local Folder</h3>
+        <div class="input-row">
+          <input id="folderInput" type="text" placeholder="e.g. E:\prewed" />
+          <button id="browseScanBtn" type="button" class="btn-secondary btn-xs" title="Choose Folder">📁 Browse</button>
+        </div>
+        <label class="checkbox-row">
+          <input id="recursiveCheck" type="checkbox" checked />
+          <span>Include Subfolders</span>
+        </label>
+        <label class="checkbox-row">
+          <input id="useVlmCheck" type="checkbox" checked />
+          <span>Use Local Ollama Vision AI</span>
+        </label>
+        <div class="field-label" style="margin-top:2px;">Agents to Run (applies to Run &amp; Reindex)</div>
+        <div id="agentSelectBox" class="agent-check-grid">
+          <label class="checkbox-row"><input type="checkbox" class="agent-check" value="MediaAgent" checked /><span>Media</span></label>
+          <label class="checkbox-row"><input type="checkbox" class="agent-check" value="FaceAgent" checked /><span>Faces</span></label>
+          <label class="checkbox-row"><input type="checkbox" class="agent-check" value="QualityAgent" checked /><span>Quality</span></label>
+          <label class="checkbox-row"><input type="checkbox" class="agent-check" value="VisionAgent" checked /><span>Vision</span></label>
+          <label class="checkbox-row"><input type="checkbox" class="agent-check" value="CuratorAgent" checked /><span>Curator</span></label>
+        </div>
+        <button id="scanBtn" class="btn-primary btn-full">▶ Run AI Agents</button>
+        <div class="action-grid-3">
+          <button id="reindexBtn" class="btn-secondary btn-xs" title="Reindex all media, extract faces & group people">🔄 Reindex</button>
+          <button id="watchBtn" class="btn-secondary btn-xs" title="Auto-index new files dropped into this folder">👁 Watch</button>
+          <button id="resetBtn" class="btn-secondary btn-xs" title="Clear index & tags without deleting your files">↺ Reset</button>
+        </div>
+        <div id="scanProgress" class="progress-box hidden">
+          <div class="progress-header">
+            <span id="scanStage">Scanning...</span>
+            <span id="scanPct">0%</span>
+          </div>
+          <div class="progress-bar"><div id="scanBarFill"></div></div>
+          <p id="scanMsg" class="muted small"></p>
+          <div id="agentStatusList" class="agent-status-list"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>Smart Collections</h3>
+        <div class="nav-list" id="smartViews">
+          <button class="nav-item active" data-view="all">All Media <span class="badge" id="statTotal">0</span></button>
+          <button class="nav-item" data-view="best">Best Photos & Videos <span class="badge" id="statBest">0</span></button>
+          <button class="nav-item" data-view="social">Best for Social Media <span class="badge" id="statSocial">0</span></button>
+          <button class="nav-item" data-view="blurry">Blurry / Low Quality <span class="badge" id="statBlurry">0</span></button>
+          <button class="nav-item" data-view="needs_review">⚠️ Closed Eyes / Not Visible <span class="badge" id="statNeedsReview">0</span></button>
+          <button class="nav-item" data-view="duplicates">Duplicates & Bursts <span class="badge" id="statDups">0</span></button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>My Albums</h3>
+        <div class="input-row">
+          <input id="newAlbumInput" type="text" placeholder="New album name..." />
+          <button id="createAlbumBtn" class="btn-secondary btn-xs">+ Add</button>
+        </div>
+        <div id="albumList" class="nav-list"></div>
+      </section>
+
+      <section class="panel">
+        <h3>Creator Filters</h3>
+        <select id="dateFilter">
+          <option value="ALL">All Dates</option>
+        </select>
+        <select id="locationFilter">
+          <option value="ALL">All Locations</option>
+        </select>
+        <select id="cameraFilter">
+          <option value="ALL">All Cameras / Devices</option>
+        </select>
+        <select id="orientationFilter">
+          <option value="ALL">All Orientations</option>
+          <option value="portrait">Portrait (Reels / 9:16)</option>
+          <option value="landscape">Landscape (16:9 / 3:2)</option>
+          <option value="square">Square (1:1)</option>
+        </select>
+      </section>
+
+      <section class="panel">
+        <h3>Events & Categories</h3>
+        <div id="eventList" class="nav-list"></div>
+      </section>
+
+      <section class="panel">
+        <h3>People, Couple & Family</h3>
+        <div class="input-row">
+          <input id="quickPersonName" type="text" list="knownPeopleDatalist" placeholder="Tag selected as (name)..." />
+          <button id="quickTagSelectedBtn" class="btn-secondary btn-xs" title="Tag checked photos with this name">+ Tag</button>
+        </div>
+        <datalist id="knownPeopleDatalist"></datalist>
+        <select id="relFilter">
+          <option value="ALL">All Relationships</option>
+        </select>
+        <div id="peopleList" class="people-grid"></div>
+      </section>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="search-bar">
+          <input id="curatorInput" type="text" placeholder="Ask AI Curator (e.g., 'Best Couple photos for Instagram' or 'Travel')" />
+          <button id="askBtn" class="btn-secondary">Ask AI</button>
+        </div>
+        <div class="topbar-actions">
+          <select id="typeFilter">
+            <option value="ALL">Photos & Videos</option>
+            <option value="photo">Photos Only</option>
+            <option value="video">Videos Only</option>
+          </select>
+          <select id="groupBySelect">
+            <option value="none">No Grouping</option>
+            <option value="date">Group by Date</option>
+            <option value="location">Group by Location</option>
+            <option value="event">Group by Event</option>
+            <option value="camera">Group by Camera</option>
+            <option value="orientation">Group by Orientation</option>
+          </select>
+          <select id="sortSelect">
+            <option value="taken_at">Timeline</option>
+            <option value="quality">Best Quality</option>
+            <option value="social">Social Media Score</option>
+            <option value="duplicates">Duplicate Groups</option>
+          </select>
+          <button id="exportModalBtn" class="btn-primary">Organize / Export</button>
+        </div>
+      </header>
+
+      <div id="curatorBanner" class="curator-banner hidden">
+        <span id="curatorAnswer"></span>
+        <button id="clearCuratorBtn" class="btn-link">Clear</button>
+      </div>
+
+      <div class="selection-bar">
+        <div class="sel-left">
+          <span id="selectedCountLabel" class="muted small">0 selected</span>
+          <button id="selectBlurryBtn" class="btn-secondary btn-xs">Select Blurry</button>
+          <button id="selectDupsBtn" class="btn-secondary btn-xs">Select Duplicates</button>
+          <button id="cleanBlurryBtn" class="btn-danger btn-xs" title="Soft or Hard delete all blurry / low-quality photos">🧹 Clean Blurry</button>
+          <button id="cleanDupsBtn" class="btn-danger btn-xs" title="Keep sharpest shot & Soft or Hard delete redundant duplicates">🧹 Clean Duplicates</button>
+          <button id="selectAllBtn" class="btn-secondary btn-xs">Select All</button>
+          <button id="clearSelBtn" class="btn-link btn-xs">Clear</button>
+          <select id="addToAlbumSelect" class="hidden" style="width:auto;padding:4px 8px;font-size:12px;">
+            <option value="">+ Add to Album...</option>
+          </select>
+          <button id="addToAlbumBtn" class="btn-secondary btn-xs hidden">Save to Album</button>
+          <button id="deleteSelectedBtn" class="btn-danger btn-xs hidden">🗑 Delete Selected (<span id="delCount">0</span>)</button>
+        </div>
+        <div class="view-toggle" role="group" aria-label="Layout view">
+          <button id="gridViewBtn" class="view-btn active" data-mode="grid" title="Standard Grid">⊞ Grid</button>
+          <button id="compactGridBtn" class="view-btn" data-mode="compact" title="Compact Grid">▦ Compact</button>
+          <button id="largeGridBtn" class="view-btn" data-mode="large" title="Large Grid">⬜ Large</button>
+          <button id="listViewBtn" class="view-btn" data-mode="list" title="List View">☰ List</button>
+          <button id="facesViewBtn" class="view-btn" data-mode="faces" title="Name & Group Faces">🧑 Faces</button>
+          <button id="mapViewBtn" class="view-btn" data-mode="map" title="Map & Locations View">🗺 Map</button>
+        </div>
+      </div>
+
+      <div id="galleryGrid" class="gallery-grid"></div>
+    </main>
+  </div>
+
+  <!-- Person Rename & Merge Modal -->
+  <div id="personModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Rename / Merge Person</h3>
+      <input id="personNameInput" type="text" list="knownPeopleDatalist" placeholder="Person name (e.g. Pooja, Rahul)" />
+      <label class="field-label">Or merge into another person cluster</label>
+      <div class="input-row">
+        <select id="mergeTargetSelect"><option value="">Select person to merge into...</option></select>
+        <button id="mergePersonBtn" class="btn-secondary btn-xs">Merge</button>
+      </div>
+      <div class="modal-actions">
+        <button id="cancelPersonBtn" class="btn-secondary">Cancel</button>
+        <button id="savePersonBtn" class="btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="exportModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Organize & Export to Folders</h3>
+      <div class="input-row">
+        <input id="exportDestInput" type="text" placeholder="Destination folder (e.g. E:\Organized)" />
+        <button id="browseExportBtn" type="button" class="btn-secondary btn-xs" title="Choose Destination">📁 Browse</button>
+      </div>
+      <label class="field-label">Folder Structure</label>
+      <select id="exportStructure">
+        <option value="event_and_picks">By Event → Best_For_Social_Media / Best_Picks / All</option>
+        <option value="album">By Custom Album → Selected or All Albums</option>
+        <option value="person">By People & Couple → Person Name</option>
+        <option value="social_only">Best for Social Media Only</option>
+      </select>
+      <select id="exportAlbumSelect" class="hidden">
+        <option value="">All Custom Albums</option>
+      </select>
+      <label class="checkbox-row">
+        <input id="exportXmpCheck" type="checkbox" />
+        <span>Include Adobe Lightroom .XMP sidecars (Ratings & Tags)</span>
+      </label>
+      <label class="field-label">File Mode</label>
+      <select id="exportMode">
+        <option value="copy">Copy files (safest)</option>
+        <option value="hardlink">Hardlink (zero extra disk space)</option>
+        <option value="move">Move files</option>
+      </select>
+      <label class="checkbox-row">
+        <input id="exportSkipDups" type="checkbox" checked />
+        <span>Skip redundant duplicates (keep sharpest shot only)</span>
+      </label>
+      <div id="exportResult" class="export-result hidden"></div>
+      <div class="modal-actions">
+        <button id="closeExportBtn" class="btn-secondary">Close</button>
+        <button id="dryRunExportBtn" class="btn-secondary">Preview Plan</button>
+        <button id="runExportBtn" class="btn-primary">Organize Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="deleteModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Delete Selected Media</h3>
+      <p id="deleteSummaryText" class="muted"></p>
+      <label class="field-label">Action</label>
+      <select id="deleteModeSelect">
+        <option value="trash">Soft Delete — Move to Trash Bin (safe & recoverable)</option>
+        <option value="permanent">Hard Delete — Permanently delete files from disk</option>
+        <option value="index_only">Index Only — Remove from FrameKeep (keep files on disk)</option>
+      </select>
+      <div class="modal-actions">
+        <button id="cancelDeleteBtn" class="btn-secondary">Cancel</button>
+        <button id="confirmDeleteBtn" class="btn-danger">Confirm Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Folder Browser Modal -->
+  <div id="folderModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Select Local Folder</h3>
+      <div class="folder-nav">
+        <button id="folderUpBtn" class="btn-secondary btn-xs">⬆ Up</button>
+        <input id="folderCurrentPath" type="text" readonly placeholder="Select a drive or folder..." />
+      </div>
+      <div id="folderBrowserList" class="folder-list"></div>
+      <div class="modal-actions">
+        <button id="cancelFolderBtn" class="btn-secondary">Cancel</button>
+        <button id="selectFolderBtn" class="btn-primary">Select This Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Side-by-Side Comparison Modal -->
+  <div id="compareModal" class="modal hidden">
+    <div class="compare-card">
+      <div class="compare-header">
+        <h3>Side-by-Side Burst / Duplicate Canvas</h3>
+        <div class="input-row">
+          <button id="cmpZoomOutBtn" class="btn-secondary btn-xs">−</button>
+          <span id="cmpZoomLabel" class="muted small">1.0x</span>
+          <button id="cmpZoomInBtn" class="btn-secondary btn-xs">+</button>
+          <button id="cmpResetBtn" class="btn-secondary btn-xs">Reset Canvas</button>
+          <button id="cmpFullscreenBtn" class="btn-secondary btn-xs" title="Toggle Fullscreen">⛶ Fullscreen</button>
+          <button id="closeCompareBtn" class="btn-secondary btn-xs">Close</button>
+        </div>
+      </div>
+      <p class="muted small">Scroll to zoom all frames together · Drag inside any frame to pan across eyes/faces · Drag card headers to reorder</p>
+      <div id="compareGrid" class="compare-grid"></div>
+    </div>
+  </div>
+
+  <!-- Reset Options Modal -->
+  <div id="resetModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Reset Index</h3>
+      <p class="muted small">Your original photos and videos on disk will NOT be deleted.</p>
+      <label class="checkbox-row">
+        <input id="resetKeepFacesCheck" type="checkbox" checked />
+        <span>Keep tagged faces & person names (only reset scores, duplicates & albums)</span>
+      </label>
+      <div class="modal-actions">
+        <button id="cancelResetBtn" class="btn-secondary">Cancel</button>
+        <button id="confirmResetBtn" class="btn-primary">Reset Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Media Lightbox -->
+  <div id="lightbox" class="modal hidden">
+    <div id="lightboxCard" class="lightbox-card">
+      <div class="lb-top-actions">
+        <button id="lbFullscreenBtn" class="close-x" style="position:static" title="Toggle Fullscreen">⛶</button>
+        <button id="closeLightboxBtn" class="close-x" style="position:static" title="Close">✕</button>
+      </div>
+      <div id="lightboxMedia"></div>
+      <div id="lightboxMeta" class="lightbox-meta"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=33"></script>
+</body>
+</html>
