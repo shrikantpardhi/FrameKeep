@@ -219,6 +219,10 @@ class QualityAgent(BaseAgent):
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures = [pool.submit(_score_one, it) for it in items]
             for fut in as_completed(futures):
+                if ctx.should_stop():
+                    ctx.report(self.name, done, total, "Stopped by user")
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    return
                 item, sharp, exp, col, blurry = fut.result()
                 done += 1
                 item.sharpness_score = round(sharp, 1)

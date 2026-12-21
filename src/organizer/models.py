@@ -114,6 +114,8 @@ class ScanRequest(BaseModel):
     folder_path: str
     use_vlm: bool = True
     recursive: bool = True
+    include_photos: bool = True
+    include_videos: bool = True
     agents: Optional[list[str]] = None
 
 

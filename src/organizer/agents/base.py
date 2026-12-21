@@ -23,12 +23,18 @@ class AgentContext:
     db: Database
     source_folder: str
     recursive: bool = True
+    include_photos: bool = True
+    include_videos: bool = True
     use_vlm: bool = True
     media_items: list[MediaItem] = field(default_factory=list)
     keyframes_map: dict[str, list[str]] = field(default_factory=dict)
     logs: list[str] = field(default_factory=list)
     progress_cb: Optional[ProgressCallback] = None
+    stop_event: Optional[threading.Event] = None
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def should_stop(self) -> bool:
+        return bool(self.stop_event and self.stop_event.is_set())
 
     def report(self, stage: str, current: int, total: int, message: str) -> None:
         with self._lock:
@@ -62,25 +68,33 @@ class AgentOrchestrator:
         stage3 = [a for a in self.agents if a.name not in ("MediaAgent", "FaceAgent", "QualityAgent", "VisionAgent")]
 
         for agent in stage1:
+            if ctx.should_stop():
+                break
             ctx.report(agent.name, 0, max(len(ctx.media_items), 1), f"Starting {agent.name}...")
             agent.run(ctx)
 
-        if parallel_stage2 and len(stage2) > 1:
-            with ThreadPoolExecutor(max_workers=len(stage2)) as pool:
-                futs = []
+        if not ctx.should_stop():
+            if parallel_stage2 and len(stage2) > 1:
+                with ThreadPoolExecutor(max_workers=len(stage2)) as pool:
+                    futs = []
+                    for agent in stage2:
+                        ctx.report(agent.name, 0, max(len(ctx.media_items), 1), f"Starting {agent.name} (parallel)...")
+                        futs.append(pool.submit(agent.run, ctx))
+                    for fut in as_completed(futs):
+                        fut.result()
+            else:
                 for agent in stage2:
-                    ctx.report(agent.name, 0, max(len(ctx.media_items), 1), f"Starting {agent.name} (parallel)...")
-                    futs.append(pool.submit(agent.run, ctx))
-                for fut in as_completed(futs):
-                    fut.result()
-        else:
-            for agent in stage2:
+                    if ctx.should_stop():
+                        break
+                    ctx.report(agent.name, 0, max(len(ctx.media_items), 1), f"Starting {agent.name}...")
+                    agent.run(ctx)
+
+        if not ctx.should_stop():
+            for agent in stage3:
+                if ctx.should_stop():
+                    break
                 ctx.report(agent.name, 0, max(len(ctx.media_items), 1), f"Starting {agent.name}...")
                 agent.run(ctx)
-
-        for agent in stage3:
-            ctx.report(agent.name, 0, max(len(ctx.media_items), 1), f"Starting {agent.name}...")
-            agent.run(ctx)
 
         return {
             "processed": len(ctx.media_items),

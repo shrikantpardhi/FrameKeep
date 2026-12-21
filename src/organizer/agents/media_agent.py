@@ -129,17 +129,24 @@ class MediaAgent(BaseAgent):
             if p.is_file() and not any(part.lower() in skip_dirs for part in p.parts)
         ]
         # Index RAW files by (parent_dir, stem) for RAW+JPEG pairing
-        raw_lookup: dict[tuple[Path, str], Path] = {
-            (p.parent, p.stem.lower()): p
-            for p in all_entries
-            if p.suffix.lower() in RAW_EXTENSIONS
-        }
-        files = [
-            p for p in all_entries
-            if p.suffix.lower() in (IMAGE_EXTENSIONS | VIDEO_EXTENSIONS)
-        ]
+        raw_lookup: dict[tuple[Path, str], Path] = (
+            {
+                (p.parent, p.stem.lower()): p
+                for p in all_entries
+                if p.suffix.lower() in RAW_EXTENSIONS
+            }
+            if ctx.include_photos
+            else {}
+        )
+        allowed_exts: set[str] = set()
+        if ctx.include_photos:
+            allowed_exts |= IMAGE_EXTENSIONS
+        if ctx.include_videos:
+            allowed_exts |= VIDEO_EXTENSIONS
+
+        files = [p for p in all_entries if p.suffix.lower() in allowed_exts]
         # Also include standalone RAW files (without a matching JPEG) if rawpy is installed
-        if rawpy is not None:
+        if ctx.include_photos and rawpy is not None:
             image_stems = {(p.parent, p.stem.lower()) for p in files if p.suffix.lower() in IMAGE_EXTENSIONS}
             for (parent, stem), raw_p in raw_lookup.items():
                 if (parent, stem) not in image_stems:
@@ -186,6 +193,10 @@ class MediaAgent(BaseAgent):
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 future_map = {pool.submit(_worker, p): p for p in to_process}
                 for fut in as_completed(future_map):
+                    if ctx.should_stop():
+                        ctx.report(self.name, done_count, total, "Stopped by user (progress saved)")
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        return
                     path = future_map[fut]
                     done_count += 1
                     try:

@@ -213,6 +213,10 @@ class FaceAgent(BaseAgent):
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 futures = [pool.submit(_detect_item, (idx, it)) for idx, it in enumerate(to_scan, start=1)]
                 for fut in as_completed(futures):
+                    if ctx.should_stop():
+                        ctx.report(self.name, done, total, "Stopped by user (progress saved)")
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        break
                     item, found = fut.result()
                     done += 1
                     detected_count = 0

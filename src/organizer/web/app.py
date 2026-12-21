@@ -56,6 +56,8 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
 
     scan_state: dict[str, Any] = {
         "running": False,
+        "stopped": False,
+        "can_resume": False,
         "stage": "Idle",
         "current": 0,
         "total": 0,
@@ -65,6 +67,8 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
         "agents": _fresh_agent_states(),
     }
     scan_lock = threading.Lock()
+    scan_stop_event = threading.Event()
+    last_job: dict[str, Any] = {"type": None, "payload": None}
 
     watch_state: dict[str, Any] = {
         "watching": False,
@@ -164,11 +168,17 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
         if not chosen:
             raise HTTPException(status_code=400, detail="Select at least one agent to reindex.")
 
+        scan_stop_event.clear()
+        last_job["type"] = "reindex"
+        last_job["payload"] = {"agents": chosen}
+
         with scan_lock:
             if scan_state["running"]:
                 raise HTTPException(status_code=409, detail="A scan or reindex is already running.")
             scan_state.update({
                 "running": True,
+                "stopped": False,
+                "can_resume": False,
                 "stage": "Reindexing",
                 "current": 0,
                 "total": len(items),
@@ -208,6 +218,7 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
                     db=db,
                     source_folder=first_parent,
                     use_vlm=cfg.use_vlm,
+                    stop_event=scan_stop_event,
                     progress_cb=_progress,
                 )
                 ctx.media_items = items
@@ -221,13 +232,21 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
                 # Refresh FTS5 for all items
                 with db.connect() as conn:
                     db._refresh_fts_for_media_ids(conn, [it.id for it in items if it.id is not None])
+                was_stopped = scan_stop_event.is_set()
                 with scan_lock:
                     scan_state["running"] = False
-                    scan_state["stage"] = "Complete"
-                    scan_state["message"] = "Reindex complete! Assign names to extracted faces."
-                    for name in _AGENT_ORDER:
-                        if scan_state["agents"].get(name) != "skipped":
-                            scan_state["agents"][name] = "done"
+                    scan_state["stopped"] = was_stopped
+                    scan_state["can_resume"] = was_stopped
+                    scan_state["stage"] = "Stopped" if was_stopped else "Complete"
+                    scan_state["message"] = (
+                        "Reindex stopped — click Resume to continue from saved progress."
+                        if was_stopped
+                        else "Reindex complete! Assign names to extracted faces."
+                    )
+                    if not was_stopped:
+                        for name in _AGENT_ORDER:
+                            if scan_state["agents"].get(name) != "skipped":
+                                scan_state["agents"][name] = "done"
             except Exception as exc:
                 with scan_lock:
                     scan_state["running"] = False
@@ -291,21 +310,48 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
         with scan_lock:
             return dict(scan_state)
 
+    @app.post("/api/scan/stop")
+    def stop_scan() -> dict[str, Any]:
+        """Request graceful stop of the running scan/reindex (all saved progress is preserved)."""
+        with scan_lock:
+            if not scan_state["running"]:
+                return {"stopping": False, "message": "No scan or reindex is running."}
+            scan_stop_event.set()
+            scan_state["message"] = "Stopping agents safely (saving progress)..."
+        return {"stopping": True}
+
+    @app.post("/api/scan/resume")
+    def resume_scan() -> dict[str, Any]:
+        """Resume the last stopped scan or reindex (skips unchanged files & already-extracted faces)."""
+        if last_job["type"] == "scan" and last_job["payload"]:
+            return start_scan(ScanRequest(**last_job["payload"]))
+        if last_job["type"] == "reindex" and last_job["payload"]:
+            return reindex_all(ReindexRequest(**last_job["payload"]))
+        raise HTTPException(status_code=400, detail="No stopped scan/reindex to resume.")
+
     @app.post("/api/scan")
     def start_scan(req: ScanRequest) -> dict[str, Any]:
         folder = Path(req.folder_path)
         if not folder.exists() or not folder.is_dir():
             raise HTTPException(status_code=400, detail=f"Folder not found: {req.folder_path}")
 
+        if not req.include_photos and not req.include_videos:
+            raise HTTPException(status_code=400, detail="Select at least Photos or Videos to scan.")
         chosen_scan = [a for a in (req.agents if req.agents else _AGENT_ORDER) if a in _AGENT_ORDER]
         if not chosen_scan:
             raise HTTPException(status_code=400, detail="Select at least one agent to run.")
+
+        scan_stop_event.clear()
+        last_job["type"] = "scan"
+        last_job["payload"] = req.model_dump()
 
         with scan_lock:
             if scan_state["running"]:
                 raise HTTPException(status_code=409, detail="A scan is already running.")
             scan_state.update({
                 "running": True,
+                "stopped": False,
+                "can_resume": False,
                 "stage": "Starting",
                 "current": 0,
                 "total": 1,
@@ -335,16 +381,28 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
                     req.folder_path,
                     config=cfg,
                     recursive=req.recursive,
+                    include_photos=req.include_photos,
+                    include_videos=req.include_videos,
                     use_vlm=req.use_vlm,
                     selected_agents=chosen_scan,
+                    stop_event=scan_stop_event,
                     progress_cb=_progress,
                 )
+                was_stopped = scan_stop_event.is_set()
                 with scan_lock:
                     scan_state["running"] = False
-                    scan_state["stage"] = "Complete"
-                    scan_state["message"] = "AI organization complete!"
-                    for name in _AGENT_ORDER:
-                        scan_state["agents"][name] = "done"
+                    scan_state["stopped"] = was_stopped
+                    scan_state["can_resume"] = was_stopped
+                    scan_state["stage"] = "Stopped" if was_stopped else "Complete"
+                    scan_state["message"] = (
+                        "Scan stopped — click Resume to continue where you left off."
+                        if was_stopped
+                        else "AI organization complete!"
+                    )
+                    if not was_stopped:
+                        for name in _AGENT_ORDER:
+                            if scan_state["agents"].get(name) != "skipped":
+                                scan_state["agents"][name] = "done"
             except Exception as exc:
                 with scan_lock:
                     scan_state["running"] = False

@@ -27,6 +27,10 @@
           <input id="recursiveCheck" type="checkbox" checked />
           <span>Include Subfolders</span>
         </label>
+        <div class="agent-check-grid" style="grid-template-columns:repeat(2,1fr);">
+          <label class="checkbox-row"><input id="scanPhotosCheck" type="checkbox" checked /><span>Photos</span></label>
+          <label class="checkbox-row"><input id="scanVideosCheck" type="checkbox" checked /><span>Videos</span></label>
+        </div>
         <label class="checkbox-row">
           <input id="useVlmCheck" type="checkbox" checked />
           <span>Use Local Ollama Vision AI</span>
@@ -52,6 +56,10 @@
           </div>
           <div class="progress-bar"><div id="scanBarFill"></div></div>
           <p id="scanMsg" class="muted small"></p>
+          <div class="input-row">
+            <button id="stopScanBtn" class="btn-danger btn-xs hidden" style="flex:1">⏹ Stop</button>
+            <button id="resumeScanBtn" class="btn-primary btn-xs hidden" style="flex:1">▶ Resume</button>
+          </div>
           <div id="agentStatusList" class="agent-status-list"></div>
         </div>
       </section>
@@ -365,6 +373,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=34"></script>
+  <script src="/static/app.js?v=36"></script>
 </body>
 </html>

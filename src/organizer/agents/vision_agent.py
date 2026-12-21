@@ -83,6 +83,11 @@ class VisionAgent(BaseAgent):
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(_process_one, it) for it in items]
             for fut in as_completed(futures):
+                if ctx.should_stop():
+                    ctx.report(self.name, done, total, "Stopped by user")
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    ctx.db.upsert_media_batch(items)
+                    return
                 it = fut.result()
                 done += 1
                 if done % 25 == 0 or done == total:

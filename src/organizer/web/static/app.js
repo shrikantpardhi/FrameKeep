@@ -549,19 +549,41 @@ async function pollScan() {
       agentList.appendChild(row);
     });
   }
+  qs("stopScanBtn").classList.toggle("hidden", !st.running);
+  qs("resumeScanBtn").classList.toggle("hidden", st.running || !st.can_resume);
   if (st.running) {
     setTimeout(pollScan, 1000);
   } else {
     qs("scanBtn").disabled = false;
     qs("reindexBtn").disabled = false;
     await refreshAll();
-    if (st.open_faces_when_done) {
+    if (!st.stopped && st.open_faces_when_done) {
       await setLayoutMode("faces");
       qs("curatorAnswer").textContent = "Reindex complete! Assign names to extracted faces below to group all photos & videos.";
       qs("curatorBanner").classList.remove("hidden");
     }
   }
 }
+
+qs("stopScanBtn").onclick = async () => {
+  qs("stopScanBtn").disabled = true;
+  await fetch("/api/scan/stop", { method: "POST" });
+  qs("stopScanBtn").disabled = false;
+};
+
+qs("resumeScanBtn").onclick = async () => {
+  qs("resumeScanBtn").classList.add("hidden");
+  qs("scanBtn").disabled = true;
+  qs("reindexBtn").disabled = true;
+  const res = await fetch("/api/scan/resume", { method: "POST" });
+  if (!res.ok) {
+    const err = await res.json();
+    qs("scanBtn").disabled = false;
+    qs("reindexBtn").disabled = false;
+    return alert(err.detail || "Failed to resume");
+  }
+  pollScan();
+};
 
 function getSelectedAgents() {
   return Array.from(document.querySelectorAll(".agent-check:checked")).map((el) => el.value);
@@ -572,6 +594,9 @@ qs("scanBtn").onclick = async () => {
   if (!folder) return alert("Please enter a local folder path.");
   const agents = getSelectedAgents();
   if (!agents.length) return alert("Select at least one agent to run.");
+  const includePhotos = qs("scanPhotosCheck").checked;
+  const includeVideos = qs("scanVideosCheck").checked;
+  if (!includePhotos && !includeVideos) return alert("Select at least Photos or Videos to scan.");
   qs("scanBtn").disabled = true;
   const res = await fetch("/api/scan", {
     method: "POST",
@@ -579,6 +604,8 @@ qs("scanBtn").onclick = async () => {
     body: JSON.stringify({
       folder_path: folder,
       recursive: qs("recursiveCheck").checked,
+      include_photos: includePhotos,
+      include_videos: includeVideos,
       use_vlm: qs("useVlmCheck").checked,
       agents,
     }),
@@ -1361,6 +1388,9 @@ async function checkOngoingScan() {
     if (st.running) {
       qs("scanBtn").disabled = true;
       qs("reindexBtn").disabled = true;
+      qs("scanProgress").classList.remove("hidden");
+      pollScan();
+    } else if (st.can_resume) {
       qs("scanProgress").classList.remove("hidden");
       pollScan();
     }

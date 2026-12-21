@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Optional
 
 from organizer.agents import (
@@ -23,8 +24,11 @@ def run_organization_pipeline(
     config: Optional[OrganizerConfig] = None,
     *,
     recursive: bool = True,
+    include_photos: bool = True,
+    include_videos: bool = True,
     use_vlm: bool = True,
     selected_agents: Optional[list[str]] = None,
+    stop_event: Optional[threading.Event] = None,
     progress_cb: Optional[ProgressCallback] = None,
 ) -> dict[str, Any]:
     """Run selected agents from Media -> Face -> Quality -> Vision -> Curator on a local folder."""
@@ -35,7 +39,10 @@ def run_organization_pipeline(
         db=db,
         source_folder=source_folder,
         recursive=recursive,
+        include_photos=include_photos,
+        include_videos=include_videos,
         use_vlm=use_vlm,
+        stop_event=stop_event,
         progress_cb=progress_cb,
     )
     registry = [
