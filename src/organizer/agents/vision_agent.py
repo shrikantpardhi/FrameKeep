@@ -47,25 +47,32 @@ class VisionAgent(BaseAgent):
         if total == 0:
             return
 
-        if ctx.use_vlm:
+        provider = (ctx.config.llm_provider or "ollama").lower()
+        use_api_llm = bool(ctx.use_vlm and provider in ("openai", "gemini", "custom") and ctx.config.api_key)
+
+        if ctx.use_vlm and provider == "ollama":
             self._ollama_model = self._detect_ollama_vision_model(
                 ctx.config.ollama_url, ctx.config.ollama_vision_model
             )
 
-        if self._ollama_model:
+        if use_api_llm:
+            ctx.report(self.name, 0, total, f"Using API VLM: {provider} ({ctx.config.api_vision_model})")
+        elif self._ollama_model:
             ctx.report(self.name, 0, total, f"Using local Ollama VLM: {self._ollama_model}")
         else:
             ctx.report(
                 self.name,
                 0,
                 total,
-                "Ollama vision model not active; using dynamic folder, date & metadata heuristics",
+                "Vision LLM not active; using dynamic folder, date & metadata heuristics",
             )
 
-        # Only call the heavy Ollama VLM on duplicate keepers (CuratorAgent propagates to burst members)
+        # Only call the heavy VLM on duplicate keepers (CuratorAgent propagates to burst members)
         def _process_one(item: MediaItem) -> MediaItem:
             img_for_vision = self._pick_image_for_vision(item, ctx)
-            if self._ollama_model and item.is_duplicate_best and img_for_vision and img_for_vision.exists():
+            if use_api_llm and item.is_duplicate_best and img_for_vision and img_for_vision.exists():
+                self._analyze_with_openai_compat(item, img_for_vision, ctx)
+            elif self._ollama_model and item.is_duplicate_best and img_for_vision and img_for_vision.exists():
                 self._analyze_with_ollama(item, img_for_vision, ctx)
             else:
                 self._analyze_with_dynamic_context(item, ctx)
@@ -126,6 +133,52 @@ class VisionAgent(BaseAgent):
             item.mood = str(data.get("mood", "")).strip()
             item.social_caption_suggestion = str(data.get("social_caption", "")).strip()
             return
+        except Exception:
+            self._analyze_with_dynamic_context(item, ctx)
+
+    def _analyze_with_openai_compat(self, item: MediaItem, img_path: Path, ctx: AgentContext) -> None:
+        """Analyze image using OpenAI, Gemini (OpenAI-compat endpoint), or custom base URL."""
+        folder_hint = self._extract_folder_event(item, ctx)
+        prompt = (
+            "Analyze this photo/video frame for a local media organizer. "
+            f"Folder context hint: '{folder_hint}'. "
+            "Return ONLY valid JSON with keys: "
+            '{"event_name": str, "confidence": float, "caption": str, '
+            '"tags": [str], "mood": str, "social_caption": str}'
+        )
+        provider = ctx.config.llm_provider.lower()
+        base_url = ctx.config.api_base_url.strip().rstrip("/")
+        if not base_url:
+            if provider == "gemini":
+                base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+            else:
+                base_url = "https://api.openai.com/v1"
+        try:
+            img_b64 = base64.b64encode(img_path.read_bytes()).decode("utf-8")
+            payload = {
+                "model": ctx.config.api_vision_model or "gpt-4o-mini",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
+                    ],
+                }],
+                "temperature": 0.2,
+            }
+            headers = {"Authorization": f"Bearer {ctx.config.api_key}", "Content-Type": "application/json"}
+            resp = httpx.post(f"{base_url}/chat/completions", json=payload, headers=headers, timeout=45.0)
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            cleaned = content.replace("```json", "").replace("```", "").strip()
+            data = json.loads(cleaned)
+            ev = str(data.get("event_name", "")).strip()
+            item.event_name = ev[:48] if ev else folder_hint
+            item.event_confidence = float(data.get("confidence", 0.9))
+            item.ai_caption = str(data.get("caption", "")).strip()
+            item.ai_tags = [str(t) for t in data.get("tags", [])][:10]
+            item.mood = str(data.get("mood", "")).strip()
+            item.social_caption_suggestion = str(data.get("social_caption", "")).strip()
         except Exception:
             self._analyze_with_dynamic_context(item, ctx)
 

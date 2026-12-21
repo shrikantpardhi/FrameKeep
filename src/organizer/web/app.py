@@ -80,6 +80,15 @@ def create_app(config: Optional[OrganizerConfig] = None) -> FastAPI:
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, Any]:
+        return cfg.public_settings()
+
+    @app.post("/api/settings")
+    def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
+        cfg.save_settings(payload)
+        return {"saved": True, "settings": cfg.public_settings()}
+
     @app.get("/api/config/meta")
     def get_meta() -> dict[str, Any]:
         dynamic_events = [e["name"] for e in db.get_stats().get("events", [])]

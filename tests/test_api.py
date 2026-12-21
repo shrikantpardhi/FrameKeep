@@ -89,6 +89,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(r_cb.status_code, 200)
         self.assertIn("count", r_cb.json())
 
+        # Settings API (including masked API key handling)
+        r_set = self.client.post(
+            "/api/settings",
+            json={"llm_provider": "openai", "api_key": "sk-test-1234567890", "api_vision_model": "gpt-4o-mini"},
+        )
+        self.assertEqual(r_set.status_code, 200)
+        self.assertTrue(r_set.json()["settings"]["api_key_set"])
+        self.assertNotIn("123456", r_set.json()["settings"]["api_key_masked"])
+
 
 if __name__ == "__main__":
     unittest.main()

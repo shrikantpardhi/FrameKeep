@@ -142,6 +142,7 @@
             <option value="duplicates">Duplicate Groups</option>
           </select>
           <button id="exportModalBtn" class="btn-primary">Organize / Export</button>
+          <button id="settingsBtn" class="btn-secondary" title="AI & LLM Settings">⚙ Settings</button>
         </div>
       </header>
 
@@ -290,6 +291,52 @@
     </div>
   </div>
 
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-card" style="width:520px;max-height:90vh;overflow-y:auto;">
+      <h3>⚙ AI Agents &amp; LLM Settings</h3>
+      <label class="field-label">LLM / Vision Provider</label>
+      <select id="setProvider">
+        <option value="ollama">Ollama (100% Local &amp; Private)</option>
+        <option value="openai">OpenAI API (gpt-4o-mini / gpt-4o)</option>
+        <option value="gemini">Google Gemini API (gemini-2.0-flash)</option>
+        <option value="custom">Custom OpenAI-Compatible Endpoint</option>
+      </select>
+      <div id="ollamaSettingsGroup">
+        <label class="field-label">Ollama URL</label>
+        <input id="setOllamaUrl" type="text" placeholder="http://localhost:11434" />
+        <label class="field-label">Ollama Vision Model</label>
+        <input id="setOllamaVision" type="text" placeholder="qwen2.5vl:3b" />
+        <label class="field-label">Ollama Text Model (Curator Q&amp;A)</label>
+        <input id="setOllamaText" type="text" placeholder="qwen2.5:7b" />
+      </div>
+      <div id="apiSettingsGroup" class="hidden">
+        <label class="field-label">API Base URL (optional for OpenAI/Gemini)</label>
+        <input id="setApiBase" type="text" placeholder="https://api.openai.com/v1" />
+        <label class="field-label">API Key <span id="setApiKeyHint" class="muted small"></span></label>
+        <input id="setApiKey" type="text" placeholder="Leave blank to keep existing key" autocomplete="off" />
+        <label class="field-label">Vision Model Name</label>
+        <input id="setApiModel" type="text" placeholder="gpt-4o-mini or gemini-2.0-flash" />
+      </div>
+      <label class="checkbox-row">
+        <input id="setUseVlm" type="checkbox" checked />
+        <span>Enable Vision LLM for event &amp; caption understanding</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="setUseClip" type="checkbox" checked />
+        <span>Enable CLIP AI Aesthetic Scorer on GPU</span>
+      </label>
+      <label class="field-label">Face Match Distance Threshold (lower = stricter, default 0.50)</label>
+      <input id="setFaceEps" type="text" placeholder="0.50" />
+      <label class="field-label">Duplicate pHash Threshold (0-16, default 6)</label>
+      <input id="setDupThresh" type="text" placeholder="6" />
+      <div class="modal-actions">
+        <button id="cancelSettingsBtn" class="btn-secondary">Cancel</button>
+        <button id="saveSettingsBtn" class="btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Reset Options Modal -->
   <div id="resetModal" class="modal hidden">
     <div class="modal-card">
@@ -318,6 +365,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=33"></script>
+  <script src="/static/app.js?v=34"></script>
 </body>
 </html>

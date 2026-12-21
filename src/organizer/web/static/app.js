@@ -710,6 +710,58 @@ qs("savePersonBtn").onclick = async () => {
   }
 };
 
+function toggleProviderFields() {
+  const p = qs("setProvider").value;
+  qs("ollamaSettingsGroup").classList.toggle("hidden", p !== "ollama");
+  qs("apiSettingsGroup").classList.toggle("hidden", p === "ollama");
+}
+
+qs("setProvider").onchange = toggleProviderFields;
+qs("settingsBtn").onclick = async () => {
+  const res = await fetch("/api/settings");
+  const s = await res.json();
+  qs("setProvider").value = s.llm_provider || "ollama";
+  qs("setOllamaUrl").value = s.ollama_url || "http://localhost:11434";
+  qs("setOllamaVision").value = s.ollama_vision_model || "qwen2.5vl:3b";
+  qs("setOllamaText").value = s.ollama_text_model || "qwen2.5:7b";
+  qs("setApiBase").value = s.api_base_url || "";
+  qs("setApiKey").value = "";
+  qs("setApiKeyHint").textContent = s.api_key_set ? `(Saved: ${s.api_key_masked})` : "(Not set)";
+  qs("setApiModel").value = s.api_vision_model || "gpt-4o-mini";
+  qs("setUseVlm").checked = Boolean(s.use_vlm);
+  qs("setUseClip").checked = Boolean(s.use_clip_fallback);
+  qs("setFaceEps").value = s.face_cosine_eps ?? 0.5;
+  qs("setDupThresh").value = s.phash_duplicate_threshold ?? 6;
+  toggleProviderFields();
+  qs("settingsModal").classList.remove("hidden");
+};
+qs("cancelSettingsBtn").onclick = () => qs("settingsModal").classList.add("hidden");
+qs("saveSettingsBtn").onclick = async () => {
+  const payload = {
+    llm_provider: qs("setProvider").value,
+    ollama_url: qs("setOllamaUrl").value.trim(),
+    ollama_vision_model: qs("setOllamaVision").value.trim(),
+    ollama_text_model: qs("setOllamaText").value.trim(),
+    api_base_url: qs("setApiBase").value.trim(),
+    api_key: qs("setApiKey").value.trim(),
+    api_vision_model: qs("setApiModel").value.trim(),
+    use_vlm: qs("setUseVlm").checked,
+    use_clip_fallback: qs("setUseClip").checked,
+    face_cosine_eps: parseFloat(qs("setFaceEps").value) || 0.5,
+    phash_duplicate_threshold: parseInt(qs("setDupThresh").value, 10) || 6,
+  };
+  const res = await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok) {
+    qs("settingsModal").classList.add("hidden");
+    qs("curatorAnswer").textContent = `Settings saved (provider: ${payload.llm_provider}).`;
+    qs("curatorBanner").classList.remove("hidden");
+  }
+};
+
 qs("exportModalBtn").onclick = () => qs("exportModal").classList.remove("hidden");
 qs("closeExportBtn").onclick = () => qs("exportModal").classList.add("hidden");
 qs("closeLightboxBtn").onclick = () => {
